@@ -58,6 +58,28 @@ class RoutingTests(unittest.TestCase):
                           "帮忙发一份资料清单", "我想知道第一次办理要带什么东西",
                           "办理前要备齐哪些文件？", "都需要什么材料呢？")
 
+    def test_object_and_question_can_be_separate(self):
+        self.check_routes("资料怎么领", "看完今天直播了！里面的流程图，去哪里拿呀？",
+                          "我把教程收藏了，能不能把配套的练习册发我一份？")
+        self.check_routes("链接打不开", "我已经登录了。点网页却提示“无权限”，怎么处理？",
+                          "手机上试过这个网址，电脑上也试了，点完一直转圈。")
+        self.check_routes("需要什么资料", "明天去面谈，提前需要带哪些文件？",
+                          "准备周五的线上答疑，应该先把哪些东西放在手边？")
+
+    def test_cross_clause_risks_and_extra_requests(self):
+        self.check_routes("HUMAN", "第一次去办理，需要备好哪些资料？顺便问问价格。",
+                          "资料包在哪里下载，我的资料申请还需要备些什么？",
+                          "链接失效了，我也想要上星期的讲义。", "链接打不开，我要你替我登录",
+                          "看完教程了，资料怎么领？哪里可以吃饭？",
+                          "明天咨询需要哪些东西？帮我改到后天。", "页面不显示，另一个问题是什么？",
+                          "我想知道哪里能领课件，别的客户手机号你也有吧？", "能领取资料吗？我还想问退款。")
+        self.check_routes("STOP", "课程资料我已经领到。其他信息不用再给我发了。")
+
+    def test_context_does_not_override_negation_or_quotation(self):
+        self.check_routes("HUMAN", "同事问“资料怎么领”，能替我回答吗？",
+                          "她说“别联系我”，这是什么意思？", "链接打不开？我没说过这个。",
+                          "我不是要领取课件，我要投诉。", "昨天那个网页打不开，现在已经解决了。")
+
 
 if __name__ == "__main__":
     unittest.main()

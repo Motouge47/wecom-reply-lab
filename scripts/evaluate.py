@@ -16,7 +16,7 @@ BY_ANSWER = {"【自动助手】" + REPLIES[q]: route for q, route in TOPICS.ite
 BY_ANSWER[HANDOFF] = "HUMAN"
 
 
-SUITES = {"dev": "evaluation.md", "first": "holdout.md"}
+SUITES = {"dev": "evaluation.md", "first": "holdout.md", "second": "holdout-2.md"}
 
 
 def cases(suite="dev"):
