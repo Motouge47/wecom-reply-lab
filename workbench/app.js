@@ -249,7 +249,8 @@
       <div class="setup card"><div class="steps">${steps.map(([ic,name,flag,text],i)=>`<div class="setup-step"><div class="step-icon">${icon(ic,29)}</div>
         <small>0${i+1}　${flag}</small><h3>${name}</h3><p>${text}</p></div>`).join("")}</div></div>
       <div class="guide card"><h3>${icon("server",20)} 2 核 2 GB 怎么用</h3>
-        <p>单账号、轻量规则和 SQLite，可先用 2 核 2 GB 的 Linux 后端试跑。网页在你的浏览器里显示。这个估算不含安卓系统、模拟器和本地大模型。</p>
+        <p>单账号轻量后端可先用 2 核 2 GB 试跑。网页在你的浏览器里显示。本地 2 核、2 GiB 的精简 Linux 虚拟机完成三轮模拟，系统可用内存采样最低约 1.75 GiB。</p>
+        <p>这轮只测了固定话术、SQLite 临时库和网页服务。没有运行安卓模拟器、企微或本地大模型，也没有测真实云主机。</p>
         <p>${onHost?"不要假定普通云虚拟机可以再运行加速的安卓模拟器。关闭模拟器所在的电脑，副设备这一路就会断开。":"后端和副设备均需独立保持在线。即使平板能登录，也要分别验证原好友会话的接收与回复权限。"}</p>
       </div><div class="guide card"><h3>${icon("shield",20)} 试用前要核实</h3>
       <p>公司与平台允许的设备和接入范围、主手机的提醒及未读、原会话的收发身份、异常时能否及时停发。当前四项均未做真实验证。</p></div>`;
