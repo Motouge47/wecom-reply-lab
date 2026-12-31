@@ -15,6 +15,12 @@ M = Event("m1")
 CASES = {
     "regular": Case("咨询进来", "刚加你的客户问资料怎么领。", (
         Event("f1", kind="friend"),M,"send",Event("own1",kind="echo"),"send"),(A,)),
+    "context": Case("视频引流", "客户先说在哪里看过视频，再问如何领资料。", (
+        Event("clip",text="刚看完那期视频，片尾说的免费练习表在哪儿领呀？"),"send"),(A,)),
+    "decline": Case("客户婉拒", "客户先问资料，发出前又表示不需要。", (
+        M,Event("stop",text="谢谢，我不需要了。"),"send",Event("m2",text="链接打不开"),"send")),
+    "miss": Case("没听懂的问法", "同样是链接故障，这次客户描述的是白屏。", (
+        Event("help",text="讲义链接点开白屏，怎么弄啊？"),"send"),(A,)),
     "duplicate": Case("重复推送", "一条消息又被推送，又在补拉时出现。", (
         M,M,"send",Event("m1",kind="read"),M,"send"),(A,)),
     "takeover": Case("本人先回复", "排队期间你已在手机上回复。", (

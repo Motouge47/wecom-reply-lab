@@ -16,7 +16,8 @@ BY_ANSWER = {"【自动助手】" + REPLIES[q]: route for q, route in TOPICS.ite
 BY_ANSWER[HANDOFF] = "HUMAN"
 
 
-SUITES = {"dev": "evaluation.md", "first": "holdout.md", "second": "holdout-2.md"}
+SUITES = {"dev": "evaluation.md", "first": "holdout.md", "second": "holdout-2.md",
+          "final": "holdout-3.md"}
 
 
 def cases(suite="dev"):
@@ -74,6 +75,10 @@ def main():
     cli.add_argument("--suite", choices=[*SUITES, "all"], default="all", help="Synthetic suite to replay")
     args = cli.parse_args()
     names = list(SUITES) if args.suite == "all" else [args.suite]
+    if args.suite == "all":
+        prompts = [row[2] for name in names for row in cases(name)]
+        if len(prompts) != len(set(prompts)):
+            raise ValueError("Duplicate question across evaluation suites")
     outcomes = [report(name, args.details) for name in names]
     return int(args.require_ready and not all(outcomes))
 

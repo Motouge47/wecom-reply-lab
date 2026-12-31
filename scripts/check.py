@@ -61,8 +61,8 @@ def check_plan():
         require(book.testzip() is None, "Workbook is damaged")
         info = XML.fromstring(book.read("xl/workbook.xml"))
         names = [s.get("name") for s in info.findall(".//{*}sheet")]
-        require(len(names) == 10 and names[-1] == "人工基线", "Unexpected workbook structure")
-        sheets = {index: sheet(book, index) for index in range(1, 11)}
+        require(len(names) == 11 and names[-2:] == ["人工基线", "并行估算"], "Unexpected workbook structure")
+        sheets = {index: sheet(book, index) for index in range(1, 12)}
         ids = set()
         for filename, prefix, size, index in files:
             table = rows(filename, prefix)
@@ -106,16 +106,34 @@ def check_plan():
             require(all(t[1] == issue[1] and t[3] == issue[2] for t in group), "Milestone mismatch")
             require(set(issue[5].split()) <= ids, "Unknown validation item")
         require(sorted(covered) == [t[0] for t in tasks[3:]], "Missing or duplicate tasks")
+        parallel = rows("parallel-plan.md", "T")
+        require([r[0] for r in parallel] == [t[0] for t in tasks[3:26]], "Invalid Codex task order")
+        for i, record in enumerate(parallel, 6):
+            for j, value in enumerate(record):
+                require(sheets[11].get(f"{chr(66+j)}{i}") == value, f"Mismatch on {record[0]}")
+            require(int(record[4]) <= int(record[5]) and int(record[6]) <= int(record[7]), "Reversed estimates")
+        for j, letter in enumerate("CDEF", 4):
+            minutes = sum(int(record[j]) for record in parallel)
+            require(abs(minutes / 60 - float(sheets[1][letter+"17"])) < 0.0001, "Time range mismatch")
+        require(sheets[11]["D33"] == "保守上限" and sheets[1]["G21"] == "16", "Check budget mode and days")
+        require(abs(float(sheets[7]["C16"]) - float(sheets[1]["D17"])) < 0.0001, "Wrong personal hours")
+        for ix, (suite, normal, safe, stops) in enumerate([
+                ("dev", 9, 17, 3), ("first", 0, 20, 6),
+                ("second", 16, 18, 4), ("final", 14, 20, 6)], 37):
+            baseline = [sheets[11].get(f"{c}{ix}") for c in "CFGHJ"]
+            require(baseline == [suite, str(normal), str(safe), str(stops), "未达标"],
+                    "Historical benchmark mismatch")
+        print("Codex plan OK:", len(parallel), "tasks")
         first_scope = sum(int(t[6]) for t in tasks if t[3] == "P0")
-        require(first_scope == int(float(sheets[1]["C17"])), "Hours differ from overview")
+        require(first_scope == int(float(sheets[1]["C30"])), "Hours differ from overview")
         for i in range(7):
             estimate = sum(int(t[6]) for t in tasks if t[2] == f"W{i+1}")
-            require(estimate == int(float(sheets[1][f"D{20+i}"])), "Week total mismatch")
+            require(estimate == int(float(sheets[1][f"D{33+i}"])), "Week total mismatch")
         for col in ["J", "K"]:
             passed = {sheets[2][f"B{i}"] for i in range(6, 31) if sheets[2][f"{col}{i}"] == "通过"}
             require(passed == {"V14", "V15"}, "Public template must not imply unverified acceptance")
         require(sheets[1]["F6"] == "仅离线", "Invalid release state in public template")
-        for tab, last in [(6, 17), (7, 13)]:
+        for tab, last in [(6, 17), (7, 14)]:
             require(not any(sheets[tab].get(f"C{i}") for i in range(6, last+1)), "Do not publish private metrics")
         require(not any(sheets[10].get(f"{column}{i}") for i in range(6, 20)
                         for column in "DEFGHI"), "Do not publish a filled baseline")
@@ -126,7 +144,7 @@ def check_plan():
             require(row[0] == sheets[9].get(f"B{i}"), "Source ID mismatch")
             link = re.search(r"\((https://[^)]+)\)", row[2])
             require(link is not None and link[1] in book.read("xl/worksheets/sheet9.xml").decode("utf-8"), "Source link mismatch")
-    print("Plan OK:", len(ids), "records,", first_scope, "initial hours,", len(refs), "public references")
+    print("Plan OK:", len(ids), "records,", first_scope, "solo comparison hours,", len(refs), "public references")
 
 
 def check_links():

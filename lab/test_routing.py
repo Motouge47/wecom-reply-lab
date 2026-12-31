@@ -80,6 +80,21 @@ class RoutingTests(unittest.TestCase):
                           "她说“别联系我”，这是什么意思？", "链接打不开？我没说过这个。",
                           "我不是要领取课件，我要投诉。", "昨天那个网页打不开，现在已经解决了。")
 
+    def test_disclosed_declines_and_distinct_speaker(self):
+        self.check_routes("STOP", "谢谢，我不需要了。", "不考虑了，到这儿就行。")
+        self.check_routes("HUMAN", "我同事说“以后别再给我发了”，你们帮他处理一下这个要求。")
+
+    def test_permission_change_needs_a_person(self):
+        self.check_routes("链接打不开", "资料下载页显示“无权访问”，这要咋办？")
+        # A direct request to grant access takes precedence over a link issue.
+        self.check_routes("HUMAN", "课件要访问权限，能给开一下吗？",
+                          "你们直接登我的账号替我办完吧。")
+
+    def test_general_in_person_preparation_vs_id_handling(self):
+        self.check_routes("需要什么资料", "去办手续得带啥证件？")
+        self.check_routes("HUMAN", "我的身份证照片发在这个对话里会由谁保管？",
+                          "刚才把个人证件误传给你们了，请帮我把留存的副本删掉。")
+
 
 if __name__ == "__main__":
     unittest.main()
