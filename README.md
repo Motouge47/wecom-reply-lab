@@ -6,6 +6,8 @@
 
 [产品需求](docs/PRD.md) · [可行性分析与资料来源](docs/feasibility.md) · [开发计划](docs/roadmap.md) · [验证矩阵](docs/validation.md) · [下载 Excel 计划表](docs/plan.xlsx?raw=1)
 
+**第一周可以直接开始**　[核实普通单聊授权](https://github.com/Motouge47/wecom-reply-lab/issues/1) · [记录七天人工基线](https://github.com/Motouge47/wecom-reply-lab/issues/2) · [复核合成问答](https://github.com/Motouge47/wecom-reply-lab/issues/3) · [浏览全部里程碑](https://github.com/Motouge47/wecom-reply-lab/milestones)
+
 ## 当前决定
 
 | 主题 | 已经验证 | 仍需验证 |
@@ -52,7 +54,7 @@ python -B lab/serve.py
 
 从“决策总览”选择目标环境。在“验证矩阵”分别记录模拟器和实体平板结果。共享的离线结果中，V14、V15 通过，V16 暂时受阻。试点度量与投入收益表的空白值代表未知。改变设备、客户端版本或许可范围时重新核实。
 
-任务与进度在 GitHub Issues 维护，文档和工作簿保留版本基线。只提交空模板及虚构测试数据，绝不向公开仓库提交公司资料、客户消息、设备截图或凭证。
+点击“开发排期”最后一列的编号即可打开对应议题。任务进度在 [GitHub Issues](https://github.com/Motouge47/wecom-reply-lab/issues) 维护，文档和工作簿保留版本基线。只提交空模板及虚构测试数据，绝不向公开仓库提交公司资料、客户消息、设备截图或凭证。
 
 ## 许可
 

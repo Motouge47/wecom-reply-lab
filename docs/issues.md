@@ -1,21 +1,23 @@
 # GitHub 任务索引
 
+[全部议题](https://github.com/Motouge47/wecom-reply-lab/issues) · [里程碑](https://github.com/Motouge47/wecom-reply-lab/milestones)
+
 将 T04 至 T28 分成 12 个可独立跟踪的议题。已归档的 T01 至 T03 见[开发计划](roadmap.md)。B 开头的索引是随计划保留的标识，和 GitHub 自动分配的编号分开维护。实际进度以相应 Issue 为准。
 
 | 索引 | 阶段 | 级别 | 议题 | 开发任务 | 验收项 | 人时 | 初始状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| B01 | M1 | P0 | 明确普通外部好友单聊的读写许可与准入决定 | T04 T06 T08 | V01 V02 V03 | 11 | 许可待核实 |
-| B02 | M1 | P0 | 测量七天人工接待量与维护成本上限 | T05 | V04 | 3 | 可启动 |
-| B03 | M1 | P0 | 冻结问答和停联样本，准备独立验收集 | T07 | V16 | 5 | 进行中 |
-| B04 | M2 | P0 | 独立验证安卓平板与模拟器对主手机的影响 | T09 T10 T11 | V05 V06 V07 V08 | 12 | 依赖前置 |
-| B05 | M2 | P0 | 用测试身份核对原窗口收发、人工接手和回执 | T12 | V09 V10 V11 V12 V13 | 6 | 依赖前置 |
-| B06 | M3 | P0 | 补齐会话事件、去重、暂停与故障恢复 | T13 T14 T15 | V14 V15 V17 | 17 | 可启动 |
-| B07 | M3 | P0 | 修复停联后仍发回执，验证话术和敏感请求分流 | T16 T17 T19 | V16 | 14 | 依赖前置 |
-| B08 | M3 | P0 | 验证告警、隐私清理与恢复人工 | T18 | V17 V18 | 5 | 依赖前置 |
-| B09 | M4 | P0 | 执行只读对照、测试名单演练与试点审查 | T20 T21 T22 T23 | V19 V20 V21 V22 | 18 | 依赖前置 |
-| B10 | M5 | P0 | 复盘七天限定试点、异常退出及投入收益 | T24 T25 T26 | V23 V24 V25 | 15 | 依赖前置 |
-| B11 | 后续 | P1 | 评估模型辅助能否减少转人工 | T27 | V16 V18 | 6 | 暂缓 |
-| B12 | 后续 | P2 | 按可信渠道标记汇总咨询来源 | T28 | V10 V18 | 3 | 暂缓 |
+| B01 | M1 | P0 | [明确普通外部好友单聊的读写许可与准入决定](https://github.com/Motouge47/wecom-reply-lab/issues/1) | T04 T06 T08 | V01 V02 V03 | 11 | 许可待核实 |
+| B02 | M1 | P0 | [测量七天人工接待量与维护成本上限](https://github.com/Motouge47/wecom-reply-lab/issues/2) | T05 | V04 | 3 | 可启动 |
+| B03 | M1 | P0 | [冻结问答和停联样本，准备独立验收集](https://github.com/Motouge47/wecom-reply-lab/issues/3) | T07 | V16 | 5 | 进行中 |
+| B04 | M2 | P0 | [独立验证安卓平板与模拟器对主手机的影响](https://github.com/Motouge47/wecom-reply-lab/issues/4) | T09 T10 T11 | V05 V06 V07 V08 | 12 | 依赖前置 |
+| B05 | M2 | P0 | [用测试身份核对原窗口收发、人工接手和回执](https://github.com/Motouge47/wecom-reply-lab/issues/5) | T12 | V09 V10 V11 V12 V13 | 6 | 依赖前置 |
+| B06 | M3 | P0 | [补齐会话事件、去重、暂停与故障恢复](https://github.com/Motouge47/wecom-reply-lab/issues/6) | T13 T14 T15 | V14 V15 V17 | 17 | 可启动 |
+| B07 | M3 | P0 | [修复停联后仍发回执，验证话术和敏感请求分流](https://github.com/Motouge47/wecom-reply-lab/issues/7) | T16 T17 T19 | V16 | 14 | 依赖前置 |
+| B08 | M3 | P0 | [验证告警、隐私清理与恢复人工](https://github.com/Motouge47/wecom-reply-lab/issues/8) | T18 | V17 V18 | 5 | 依赖前置 |
+| B09 | M4 | P0 | [执行只读对照、测试名单演练与试点审查](https://github.com/Motouge47/wecom-reply-lab/issues/9) | T20 T21 T22 T23 | V19 V20 V21 V22 | 18 | 依赖前置 |
+| B10 | M5 | P0 | [复盘七天限定试点、异常退出及投入收益](https://github.com/Motouge47/wecom-reply-lab/issues/10) | T24 T25 T26 | V23 V24 V25 | 15 | 依赖前置 |
+| B11 | 后续 | P1 | [评估模型辅助能否减少转人工](https://github.com/Motouge47/wecom-reply-lab/issues/11) | T27 | V16 V18 | 6 | 暂缓 |
+| B12 | 后续 | P2 | [按可信渠道标记汇总咨询来源](https://github.com/Motouge47/wecom-reply-lab/issues/12) | T28 | V10 V18 | 3 | 暂缓 |
 
 ## 从哪里开始
 

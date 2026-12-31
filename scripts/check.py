@@ -86,9 +86,20 @@ def check_plan():
                     require(key in ids, f"Unknown requirement or test {key}")
         issues = rows("issues.md", "B")
         require(len(issues) == 12, "Missing issue groups")
+        task_sheet = XML.fromstring(book.read("xl/worksheets/sheet3.xml"))
+        formulas = {cell.get("r"): cell.findtext("{*}f") or ""
+                    for cell in task_sheet.findall(".//{*}c")}
+        seen_urls = set()
         covered = []
         for issue in issues:
             keys = issue[4].split()
+            link = re.search(r"\((https://github\.com/Motouge47/wecom-reply-lab/issues/(\d+))\)", issue[3])
+            require(link and link[1] not in seen_urls, "Check online issue links")
+            seen_urls.add(link[1])
+            for key in keys:
+                addr = f"M{int(key[1:]) + 5}"
+                require(link[1] + '"' in formulas.get(addr, "") and sheets[3].get(addr) == "#" + link[2],
+                        f"Check issue link in {addr} for {key}")
             covered.extend(keys)
             group = [task for task in tasks if task[0] in keys]
             require(sum(int(t[6]) for t in group) == int(issue[6]), "Issue hours differ")
