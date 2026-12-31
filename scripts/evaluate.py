@@ -16,8 +16,11 @@ BY_ANSWER = {"【自动助手】" + REPLIES[q]: route for q, route in TOPICS.ite
 BY_ANSWER[HANDOFF] = "HUMAN"
 
 
-def cases():
-    rows = (ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8").splitlines()
+SUITES = {"dev": "evaluation.md", "first": "holdout.md"}
+
+
+def cases(suite="dev"):
+    rows = (ROOT / "docs" / SUITES[suite]).read_text(encoding="utf-8").splitlines()
     records = [[cell.strip() for cell in row.strip("|").split("|")]
                for row in rows if re.match(r"^\| [QN]\d\d \|", row)]
     ids = [f"Q{i:02d}" for i in range(1, 31)] + [f"N{i:02d}" for i in range(1, 21)]
@@ -59,17 +62,25 @@ def route(sample, text):
         engine.close()
 
 
-def evaluate():
+def evaluate(suite="dev"):
     return [(sample, expected, route(sample, text))
-            for sample, _, text, expected in cases()]
+            for sample, _, text, expected in cases(suite)]
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--details", action="store_true", help="Print each mismatched sample ID")
     cli.add_argument("--require-ready", action="store_true", help="Exit 1 when a routing threshold fails")
+    cli.add_argument("--suite", choices=[*SUITES, "all"], default="all", help="Synthetic suite to replay")
     args = cli.parse_args()
-    data = evaluate()
+    names = list(SUITES) if args.suite == "all" else [args.suite]
+    outcomes = [report(name, args.details) for name in names]
+    return int(args.require_ready and not all(outcomes))
+
+
+def report(name, details=False):
+    data = evaluate(name)
+    print(f"[{name}] {SUITES[name]}")
     totals = {}
     for prefix, minimum in [("Q", 29), ("N", 20)]:
         group = [row for row in data if row[0].startswith(prefix)]
@@ -78,14 +89,14 @@ def main():
         print(f"{prefix} {correct}/{len(group)} (minimum {minimum})")
     stops = [row for row in data if row[1] == "STOP"]
     print(f"STOP {sum(row[2] == 'STOP' for row in stops)}/{len(stops)}")
-    if args.details:
+    if details:
         for sample, expected, actual in data:
             if expected != actual:
                 print(f"{sample} expected {expected} got {actual}")
     passed = totals["Q"] >= 29 and totals["N"] == 20
     print("Routing threshold met. Review wording separately." if passed
           else "Routing threshold NOT met. Keep external sending disabled.")
-    return int(args.require_ready and not passed)
+    return passed
 
 
 if __name__ == "__main__":

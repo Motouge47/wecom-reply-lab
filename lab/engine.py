@@ -7,6 +7,11 @@ from pathlib import Path
 import sqlite3
 from typing import Protocol
 
+if __package__:
+    from .routing import classify
+else:
+    from routing import classify
+
 ACCOUNT = "staff-demo"
 CUSTOMERS = frozenset({"guest-A", "guest-B"})
 REPLIES = {
@@ -15,6 +20,21 @@ REPLIES = {
     "需要什么资料": "你想办理哪一步？请只描述需求，个人证件和账户信息请通过公司指定的安全渠道提交。",
 }
 HANDOFF = "已收到，这个问题需要本人核实。我是自动助手，这里先不作具体答复。"
+
+
+def _valid_tick(value: int) -> bool:
+    """Only non-negative SQLite integers are valid simulation timestamps."""
+    return type(value) is int and 0 <= value < 2**63
+
+
+def _valid_mid(value: str) -> bool:
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -58,6 +78,7 @@ class Engine:
         self.con.row_factory = sqlite3.Row
         self.max_age = max_age
         self.online = False
+        self._dispatching = False
         self.con.executescript("""
         CREATE TABLE IF NOT EXISTS held(peer TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS msgs(
@@ -96,16 +117,35 @@ class Engine:
                 self.con.execute("UPDATE msgs SET status='cancelled' WHERE status='pending'")
 
     def receive(self, e: Event, now: int) -> str:
-        if e.account != ACCOUNT or e.peer not in CUSTOMERS or e.scope != "external_dm":
+        if not isinstance(e, Event) or not isinstance(e.kind, str):
+            return "malformed"
+        if (e.account != ACCOUNT or not isinstance(e.peer, str)
+                or e.peer not in CUSTOMERS or e.scope != "external_dm"):
             return "outside"
         if e.kind in {"friend", "read", "echo"}:
             return "notice"
-        if e.kind not in {"recall", "inbound", "staff"} or not e.mid or not e.mid.strip():
+        if e.kind not in {"recall", "inbound", "staff"}:
             return "malformed"
+        route = None
+        if e.kind == "inbound":
+            if not isinstance(e.text, str) or not e.text.strip():
+                return "malformed"
+            try:
+                route = classify(e.text)
+            except Exception:
+                # An unavailable router must not let an earlier answer through.
+                with self.tx():
+                    self._pause(e.peer)
+                return "malformed"
         key = (e.account, e.peer, e.mid)
         with self.tx():
-            if e.kind == "staff":
+            # A stop request can revoke a queued reply, including a handoff
+            # notice. Identity is required to pause, freshness is not.
+            if route == "STOP" or e.kind == "staff":
                 self._pause(e.peer)
+            if not _valid_mid(e.mid) or not _valid_tick(now):
+                return "malformed"
+            if e.kind == "staff":
                 return "manual"
             if e.kind == "recall":
                 # A tombstone also prevents a late first copy from creating a reply.
@@ -113,30 +153,44 @@ class Engine:
                     ON CONFLICT(account,peer,mid) DO UPDATE SET
                     status='recalled',answer='' WHERE msgs.status='pending'""", (*key, now))
                 return "recall_seen"
+            if not _valid_tick(e.received):
+                return "malformed"
             if self.con.execute("SELECT 1 FROM msgs WHERE account=? AND peer=? AND mid=?",key).fetchone():
                 return "duplicate"
             state, answer = "pending", ""
-            if not self.online:
+            if route == "STOP":
+                state = "paused"
+            elif not self.online:
                 state = "offline"
             elif not 0 <= now - e.received <= self.max_age:
                 state = "stale"
             elif self.con.execute("SELECT 1 FROM held WHERE peer=?", (e.peer,)).fetchone():
                 state = "paused"
+            elif route == "HUMAN":
+                # At most one acknowledgement of an unknown question per chat.
+                self._pause(e.peer)
+                answer = HANDOFF
+            elif isinstance(route, str) and route in REPLIES:
+                answer = "【自动助手】" + REPLIES[route]
             else:
-                query = e.text.strip().rstrip("？?。！!").strip()
-                if query in {"不用再发了", "停止跟进", "退订"}:
-                    self._pause(e.peer)
-                    state = "paused"
-                elif query in REPLIES:
-                    answer = "【自动助手】" + REPLIES[query]
-                else:
-                    # At most one acknowledgement of an unknown question per chat.
-                    self._pause(e.peer)
-                    answer = HANDOFF
+                # Never turn a routing contract violation into a customer reply.
+                self._pause(e.peer)
+                return "malformed"
             self.con.execute("INSERT INTO msgs VALUES(?,?,?,?,?,?)", (*key,e.received,state,answer))
             return "handoff" if answer == HANDOFF else state
 
     def dispatch(self, channel: Channel, now: int) -> list[str]:
+        # An adapter can report new events while delivering. Finish recording
+        # the in-flight result before attempting to send another message.
+        if self._dispatching or not _valid_tick(now):
+            return []
+        self._dispatching = True
+        try:
+            return self._drain(channel, now)
+        finally:
+            self._dispatching = False
+
+    def _drain(self, channel: Channel, now: int) -> list[str]:
         results = []
         while self.online:
             with self.tx():
