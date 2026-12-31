@@ -1,0 +1,165 @@
+"""One employee, synthetic external chats only. Python 3.10+, standard library."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+import sqlite3
+from typing import Protocol
+
+ACCOUNT = "staff-demo"
+CUSTOMERS = frozenset({"guest-A", "guest-B"})
+REPLIES = {
+    "资料怎么领": "你想看哪一期的资料？发标题或关键词就可以，我会按主题查找公开资料。",
+    "链接打不开": "请先告诉我是页面打不开、提示无权限，还是内容已下线。发提示文字就好，请不要发送密码或验证码。",
+    "需要什么资料": "你想办理哪一步？请只描述需求，个人证件和账户信息请通过公司指定的安全渠道提交。",
+}
+HANDOFF = "已收到，这个问题需要本人核实。我是自动助手，这里先不作具体答复。"
+
+
+@dataclass(frozen=True)
+class Event:
+    """Normalized test event. A recall uses the original message ID as mid."""
+    mid: str
+    peer: str = "guest-A"
+    kind: str = "inbound"
+    text: str = "资料怎么领？"
+    account: str = ACCOUNT
+    scope: str = "external_dm"
+    # Origin timestamp in the test clock. The fixture adapter, not the customer,
+    # supplies identity, scope, direction, message ID and timestamp.
+    received: int = 0
+
+
+class Channel(Protocol):
+    """An acknowledged write must relate to this account, peer and message."""
+    def deliver(self, account: str, peer: str, mid: str, body: str) -> bool: ...
+
+
+class MockChannel:
+    """A simulated customer inbox in memory. There is no external sender."""
+    def __init__(self, lose_ack: bool = False):
+        self.receipts: list[tuple[str, str, str, str]] = []
+        self.lose_ack = lose_ack
+
+    def deliver(self, account: str, peer: str, mid: str, body: str) -> bool:
+        if account != ACCOUNT or peer not in CUSTOMERS:
+            raise ValueError("unknown synthetic recipient")
+        self.receipts.append((account, peer, mid, body))
+        if self.lose_ack:
+            raise TimeoutError("simulated lost acknowledgement")
+        return True
+
+
+class Engine:
+    """One worker per database. Receiving, routing and committing are serialized."""
+    def __init__(self, path: str | Path = ":memory:", max_age: int = 120):
+        self.con = sqlite3.connect(path, isolation_level=None, timeout=5)
+        self.con.row_factory = sqlite3.Row
+        self.max_age = max_age
+        self.online = False
+        self.con.executescript("""
+        CREATE TABLE IF NOT EXISTS held(peer TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS msgs(
+            account TEXT,peer TEXT,mid TEXT,stamp INTEGER,status TEXT,answer TEXT,
+            PRIMARY KEY(account,peer,mid));
+        CREATE INDEX IF NOT EXISTS ready ON msgs(status, stamp);
+        """)
+        # Restart cannot determine whether the peer saw an in-flight message.
+        with self.tx():
+            self.con.execute("UPDATE msgs SET status='uncertain' WHERE status='sending'")
+            self.con.execute("INSERT OR IGNORE INTO held SELECT peer FROM msgs WHERE status='uncertain'")
+            self.con.execute("UPDATE msgs SET status='cancelled' WHERE status='pending'")
+
+    @contextmanager
+    def tx(self):
+        self.con.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.con.rollback()
+            raise
+        else:
+            self.con.commit()
+
+    def close(self):
+        self.con.close()
+
+    def _pause(self, peer: str):
+        self.con.execute("INSERT OR IGNORE INTO held VALUES(?)", (peer,))
+        self.con.execute("UPDATE msgs SET status='cancelled' WHERE peer=? AND status='pending'", (peer,))
+
+    def set_online(self, online: bool):
+        self.online = online is True
+        if not self.online:
+            with self.tx():
+                self.con.execute("UPDATE msgs SET status='cancelled' WHERE status='pending'")
+
+    def receive(self, e: Event, now: int) -> str:
+        if e.account != ACCOUNT or e.peer not in CUSTOMERS or e.scope != "external_dm":
+            return "outside"
+        if e.kind in {"friend", "read", "echo"}:
+            return "notice"
+        if e.kind not in {"recall", "inbound", "staff"} or not e.mid or not e.mid.strip():
+            return "malformed"
+        key = (e.account, e.peer, e.mid)
+        with self.tx():
+            if e.kind == "staff":
+                self._pause(e.peer)
+                return "manual"
+            if e.kind == "recall":
+                # A tombstone also prevents a late first copy from creating a reply.
+                self.con.execute("""INSERT INTO msgs VALUES (?,?,?,?,'recalled','')
+                    ON CONFLICT(account,peer,mid) DO UPDATE SET
+                    status='recalled',answer='' WHERE msgs.status='pending'""", (*key, now))
+                return "recall_seen"
+            if self.con.execute("SELECT 1 FROM msgs WHERE account=? AND peer=? AND mid=?",key).fetchone():
+                return "duplicate"
+            state, answer = "pending", ""
+            if not self.online:
+                state = "offline"
+            elif not 0 <= now - e.received <= self.max_age:
+                state = "stale"
+            elif self.con.execute("SELECT 1 FROM held WHERE peer=?", (e.peer,)).fetchone():
+                state = "paused"
+            else:
+                query = e.text.strip().rstrip("？?。！!").strip()
+                if query in {"不用再发了", "停止跟进", "退订"}:
+                    self._pause(e.peer)
+                    state = "paused"
+                elif query in REPLIES:
+                    answer = "【自动助手】" + REPLIES[query]
+                else:
+                    # At most one acknowledgement of an unknown question per chat.
+                    self._pause(e.peer)
+                    answer = HANDOFF
+            self.con.execute("INSERT INTO msgs VALUES(?,?,?,?,?,?)", (*key,e.received,state,answer))
+            return "handoff" if answer == HANDOFF else state
+
+    def dispatch(self, channel: Channel, now: int) -> list[str]:
+        results = []
+        while self.online:
+            with self.tx():
+                item = self.con.execute("SELECT rowid AS k,* FROM msgs WHERE status='pending' ORDER BY stamp,rowid LIMIT 1").fetchone()
+                if not item:
+                    break
+                if not 0 <= now - item["stamp"] <= self.max_age:
+                    self.con.execute("UPDATE msgs SET status='stale' WHERE rowid=?", (item["k"],))
+                    results.append("stale")
+                    continue
+                self.con.execute("UPDATE msgs SET status='sending' WHERE rowid=?", (item["k"],))
+            try:
+                confirmed = channel.deliver(item["account"],item["peer"],item["mid"],item["answer"]) is True
+            except Exception:
+                # Never retry blindly. This exercise is conservative about duplicates.
+                confirmed = False
+            outcome = "confirmed" if confirmed else "uncertain"
+            with self.tx():
+                self.con.execute("UPDATE msgs SET status=? WHERE rowid=?", (outcome,item["k"]))
+                if not confirmed:
+                    self._pause(item["peer"])
+            results.append(outcome)
+        return results
+
+    def states(self) -> list[tuple[str, str, str]]:
+        return [tuple(r) for r in self.con.execute("SELECT peer,mid,status FROM msgs ORDER BY rowid")]
