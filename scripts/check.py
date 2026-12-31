@@ -131,7 +131,9 @@ def check_plan():
             require(estimate == int(float(sheets[1][f"D{33+i}"])), "Week total mismatch")
         for col in ["J", "K"]:
             passed = {sheets[2][f"B{i}"] for i in range(6, 31) if sheets[2][f"{col}{i}"] == "通过"}
-            require(passed == {"V14", "V15"}, "Public template must not imply unverified acceptance")
+            require(passed == {"V14", "V15", "V17", "V18"}, "Public template must not imply unverified acceptance")
+        require(sheets[1]["D6"] == "4" and sheets[2]["J21"] == "受阻" and sheets[2]["K21"] == "受阻",
+                "Incorrect offline evidence or unresolved content status")
         require(sheets[1]["F6"] == "仅离线", "Invalid release state in public template")
         for tab, last in [(6, 17), (7, 14)]:
             require(not any(sheets[tab].get(f"C{i}") for i in range(6, last+1)), "Do not publish private metrics")

@@ -33,6 +33,10 @@ CASES = {
         M,"send",M,"send",Event("m2"),"send"),(A,),True),
     "two": Case("两人同时问", "两位好友的本地编号碰巧相同，问题不同。", (
         M,Event("m1",peer=B,text="链接打不开"),"send"),(A,B)),
+    "pause_one": Case("只停一个会话", "两个客户都在等待。你决定只接手 A 的咨询。", (
+        M,Event("m1",peer=B,text="链接打不开"),"pause_one","send",Event("a2"),"send"),(B,)),
+    "pause_all": Case("全部停发", "两条回答已排队。你暂停整个助手，网络随后恢复。", (
+        M,Event("m1",peer=B,text="链接打不开"),"pause_all","disconnect","connect",Event("b2",peer=B),"send")),
     "unknown": Case("超出话术范围", "问题没有核准答案，下一句又继续追问。", (
         Event("q1",text="有特殊优惠吗？"),"send",Event("q2",text="还有别的办法吗？"),"send"),(A,)),
     "scope": Case("其他会话", "依次出现内部消息、群聊和其他账号的私聊。", (
@@ -60,6 +64,12 @@ def run_case(code: str) -> dict:
                 if step.scope != "external_dm" or step.account != ACCOUNT:
                     label = { "internal":"内部私聊","group":"群聊" }.get(step.scope,"其他员工账号")
                 trace.append([step.peer+" · "+label, EXPLAIN[engine.receive(step,now)]])
+            elif step == "pause_one":
+                engine.pause_peer(A)
+                trace.append(["手动接管 guest-A", "取消 A 的待发内容，保留 B 的正常接待"])
+            elif step == "pause_all":
+                engine.pause_all()
+                trace.append(["全局停发", "取消所有待发内容。恢复网络不会重新开启助手"])
             elif step == "send":
                 results = engine.dispatch(inbox,now)
                 trace.append(["检查待发队列","，".join(EXPLAIN[x] for x in results) or "没有可发的内容"])
@@ -68,7 +78,8 @@ def run_case(code: str) -> dict:
                 trace.append(["经过 3 分钟","演示把 120 秒设为时效上限，实际按业务调整"])
             elif step in {"disconnect","connect"}:
                 engine.set_online(step=="connect")
-                trace.append(["通道已恢复","只考虑新鲜的来信"] if engine.online else ["连接中断","作废所有待发内容"])
+                resumed = "仍处于全局停发状态" if engine.is_paused() else "只考虑新鲜的来信"
+                trace.append(["通道已恢复", resumed] if engine.online else ["连接中断","作废所有待发内容"])
         recipients = tuple(r[1] for r in inbox.receipts)
         return {"code":code, "title":case.title, "question":case.question, "trace":trace,
                 "receipts":[[r[1],r[3]] for r in inbox.receipts], "states":engine.states(),

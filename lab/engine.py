@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 import sqlite3
+from threading import RLock
 from typing import Protocol
 
 if __package__:
@@ -72,15 +73,33 @@ class MockChannel:
 
 
 class Engine:
-    """One worker per database. Receiving, routing and committing are serialized."""
+    """One processing worker per database. A control thread may pause and inspect.
+
+    Only pause_all, pause_peer, is_paused and states are control-thread APIs.
+    Join the worker before closing. Never access the connection concurrently.
+    """
     def __init__(self, path: str | Path = ":memory:", max_age: int = 120):
-        self.con = sqlite3.connect(path, isolation_level=None, timeout=5)
+        self._db_lock = RLock()
+        self.con = sqlite3.connect(path, isolation_level=None, timeout=0.5,
+                                   check_same_thread=False)
+        # Python 3.10 reports DB-API level 1 even for a serialized SQLite build.
+        if sqlite3.threadsafety != 3:
+            try:
+                serialized = self.con.execute(
+                    "SELECT sqlite_compileoption_used('THREADSAFE=1')"
+                ).fetchone()[0]
+            except sqlite3.Error:
+                serialized = False
+            if not serialized:
+                self.con.close()
+                raise RuntimeError("The control thread requires a serialized SQLite build")
         self.con.row_factory = sqlite3.Row
         self.max_age = max_age
         self.online = False
         self._dispatching = False
         self.con.executescript("""
         CREATE TABLE IF NOT EXISTS held(peer TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS controls(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS msgs(
             account TEXT,peer TEXT,mid TEXT,stamp INTEGER,status TEXT,answer TEXT,
             PRIMARY KEY(account,peer,mid));
@@ -93,22 +112,58 @@ class Engine:
             self.con.execute("UPDATE msgs SET status='cancelled' WHERE status='pending'")
 
     @contextmanager
-    def tx(self):
-        self.con.execute("BEGIN IMMEDIATE")
+    def _locked(self):
+        # A timeout reports failure to the caller. It is never a stop receipt.
+        if not self._db_lock.acquire(timeout=1.0):
+            raise TimeoutError("simulation state lock unavailable")
         try:
             yield
-        except BaseException:
-            self.con.rollback()
-            raise
-        else:
-            self.con.commit()
+        finally:
+            self._db_lock.release()
+
+    @contextmanager
+    def tx(self):
+        with self._locked():
+            self.con.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self.con.commit()
+            except BaseException:
+                self.con.rollback()
+                raise
 
     def close(self):
-        self.con.close()
+        with self._locked():
+            if self._dispatching:
+                raise RuntimeError("join the processing worker before closing")
+            self.con.close()
 
     def _pause(self, peer: str):
         self.con.execute("INSERT OR IGNORE INTO held VALUES(?)", (peer,))
         self.con.execute("UPDATE msgs SET status='cancelled' WHERE peer=? AND status='pending'", (peer,))
+
+    def pause_all(self) -> None:
+        """Latch this experiment off. In-flight submissions still need a result."""
+        with self.tx():
+            self.con.execute("INSERT OR IGNORE INTO controls VALUES('pause_all')")
+            self.con.execute("UPDATE msgs SET status='cancelled' WHERE status='pending'")
+
+    def pause_peer(self, peer: str) -> None:
+        """Stop one known chat, cancelling even a queued handoff notice."""
+        if not isinstance(peer, str) or peer not in CUSTOMERS:
+            raise ValueError("unknown synthetic recipient")
+        with self.tx():
+            self._pause(peer)
+
+    def is_paused(self, peer: str | None = None) -> bool:
+        """Without a peer, report only the global latch. Otherwise include chat holds."""
+        if peer is not None and (not isinstance(peer, str) or peer not in CUSTOMERS):
+            raise ValueError("unknown synthetic recipient")
+        with self._locked():
+            return self.con.execute("""
+                SELECT 1 FROM controls WHERE name='pause_all'
+                UNION ALL SELECT 1 FROM held WHERE peer=? LIMIT 1
+                """, (peer,)).fetchone() is not None
 
     def set_online(self, online: bool):
         self.online = online is True
@@ -164,7 +219,7 @@ class Engine:
                 state = "offline"
             elif not 0 <= now - e.received <= self.max_age:
                 state = "stale"
-            elif self.con.execute("SELECT 1 FROM held WHERE peer=?", (e.peer,)).fetchone():
+            elif self.is_paused(e.peer):
                 state = "paused"
             elif route == "HUMAN":
                 # At most one acknowledgement of an unknown question per chat.
@@ -182,18 +237,22 @@ class Engine:
     def dispatch(self, channel: Channel, now: int) -> list[str]:
         # An adapter can report new events while delivering. Finish recording
         # the in-flight result before attempting to send another message.
-        if self._dispatching or not _valid_tick(now):
-            return []
-        self._dispatching = True
+        with self._locked():
+            if self._dispatching or not _valid_tick(now):
+                return []
+            self._dispatching = True
         try:
             return self._drain(channel, now)
         finally:
-            self._dispatching = False
+            with self._locked():
+                self._dispatching = False
 
     def _drain(self, channel: Channel, now: int) -> list[str]:
         results = []
         while self.online:
             with self.tx():
+                if self.is_paused():
+                    break
                 item = self.con.execute("SELECT rowid AS k,* FROM msgs WHERE status='pending' ORDER BY stamp,rowid LIMIT 1").fetchone()
                 if not item:
                     break
@@ -201,7 +260,10 @@ class Engine:
                     self.con.execute("UPDATE msgs SET status='stale' WHERE rowid=?", (item["k"],))
                     results.append("stale")
                     continue
+                # Committing 'sending' is the submission boundary. A subsequent
+                # pause cannot retract it, even if the adapter has not returned.
                 self.con.execute("UPDATE msgs SET status='sending' WHERE rowid=?", (item["k"],))
+            # Never hold the SQLite transaction or the state lock over delivery.
             try:
                 confirmed = channel.deliver(item["account"],item["peer"],item["mid"],item["answer"]) is True
             except Exception:
@@ -216,4 +278,5 @@ class Engine:
         return results
 
     def states(self) -> list[tuple[str, str, str]]:
-        return [tuple(r) for r in self.con.execute("SELECT peer,mid,status FROM msgs ORDER BY rowid")]
+        with self._locked():
+            return [tuple(r) for r in self.con.execute("SELECT peer,mid,status FROM msgs ORDER BY rowid")]

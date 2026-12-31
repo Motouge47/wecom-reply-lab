@@ -7,6 +7,10 @@ from cases import CASES, run_case
 
 
 class LabHandler(BaseHTTPRequestHandler):
+    def send_error(self, code, message=None, explain=None):
+        # Keep error responses independent of client-supplied text.
+        super().send_error(code)
+
     def do_GET(self):
         host = self.headers.get("Host", "")
         if host not in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}:
@@ -18,7 +22,10 @@ class LabHandler(BaseHTTPRequestHandler):
             body = b'{"mode":"mock-only","wecom_connected":false}'
             typ = "application/json"
         elif self.path.startswith("/simulate/") and self.path[10:] in CASES:
-            body = json.dumps(run_case(self.path[10:]),ensure_ascii=False).encode("utf-8")
+            try:
+                body = json.dumps(run_case(self.path[10:]), ensure_ascii=False).encode("utf-8")
+            except Exception:
+                return self.send_error(500)
             typ = "application/json"
         else:
             return self.send_error(404)
