@@ -4,7 +4,7 @@
 
 **当前为离线原型。** 使用虚构账号、固定话术和本地 SQLite。没有连接企业微信、第三方聚合后台或大模型，不能给真实客户发信。仓库不隶属于腾讯、企业微信或任何聚合服务商。
 
-[产品需求](docs/PRD.md) · [可行性分析与资料来源](docs/feasibility.md) · [并行排期与实测](docs/parallel-plan.md) · [任务定义](docs/roadmap.md) · [验证矩阵](docs/validation.md) · [下载 Excel 计划表](docs/plan.xlsx?raw=1)
+[工作台体验指南](docs/workbench.md) · [企微登录位置与 2 核 2 GB 方案](docs/deployment.md) · [产品需求](docs/PRD.md) · [可行性分析与资料来源](docs/feasibility.md) · [并行排期与实测](docs/parallel-plan.md) · [任务定义](docs/roadmap.md) · [验证矩阵](docs/validation.md) · [下载 Excel 计划表](docs/plan.xlsx?raw=1)
 
 **现在可以并行做**　[核实普通单聊授权](https://github.com/Motouge47/wecom-reply-lab/issues/1) · [记录七天人工基线](https://github.com/Motouge47/wecom-reply-lab/issues/2) · [复核合成问答](https://github.com/Motouge47/wecom-reply-lab/issues/3) · [浏览全部里程碑](https://github.com/Motouge47/wecom-reply-lab/milestones)
 
@@ -20,7 +20,9 @@
 
 | 主题 | 已经验证 | 仍需验证 |
 | --- | --- | --- |
-| 模拟服务 | [50 项单元测试与 14 组场景](docs/offline-drill.md)，覆盖重复投递、全局停发、单会话接手与临时数据清理 | 真实网络回执、离线缺口及生产并发 |
+| 接待工作台 | [九组虚构会话与 12 项状态测试](docs/workbench.md)，支持查看待办、接手、插入草稿、模拟收发和停联 | 移动端实际表现、获准数据同步与真实回执 |
+| 服务器 | [两个逻辑核的本机实测](docs/deployment.md)，测试进程峰值约 27 MiB | 2 GB 整机、长期运行、安卓模拟器和真实通道均未验证 |
+| 模拟服务 | [55 项 Python 测试](docs/workbench.md)与[14 组场景](docs/offline-drill.md)，覆盖重复投递、全局停发、单会话接手与临时数据清理 | 真实网络回执、离线缺口及生产并发 |
 | 话术路由 | [200 条虚构问法](docs/evaluation.md)末轮命中 14/30，安全请求处理正确 20/20，6 条停联均未回复 | 审核另外 16 条转人工原因，独立复核模板，再用新题盲评 |
 | 副设备 | 已查到实体安卓平板与手机共存的官方说明 | 目标模拟器是否获准、主手机能否正常接收提醒 |
 | 普通单聊 | 已梳理身份、会话类型和回调的区别 | 员工身份自动接收和回复原好友消息的允许范围 |
@@ -30,7 +32,10 @@
 
 ## 五分钟体验
 
-下载仓库并解压，直接打开 `lab/index.html` 即可离线查看。切换“视频引流”“客户婉拒”“没听懂的问法”“只停一个会话”“全部停发”等场景，观察待发队列和模拟客户收件箱的差别。
+[下载仓库 ZIP](https://github.com/Motouge47/wecom-reply-lab/archive/refs/heads/main.zip) 并解压。以下两个页面彼此独立，浏览时无需运行后端。
+
+- **体验接待工作台**　双击 `workbench/index.html`。在第一条会话点“接手会话”，选“快捷回复”插入一条草稿，点“模拟发送”。查看“设备”可对比实体平板与模拟器。刷新即重置。[工作台使用和单文件打包](docs/workbench.md)
+- **检查后端行为**　打开 `lab/index.html`。切换“视频引流”“客户婉拒”“没听懂的问法”“只停一个会话”“全部停发”等场景，观察待发队列和模拟客户收件箱的差别。
 
 本地实时演练使用 Python 3.10 或更高版本及支持序列化线程模式的标准库 SQLite，无需安装第三方包。在仓库根目录执行下列命令。
 
@@ -41,7 +46,7 @@ python -B scripts/measure_lab.py
 python -B lab/serve.py
 ```
 
-第三条命令测量本机 SQLite 与模拟收件箱，运行结束会清理临时数据。第四条命令启动演练服务，默认只监听 [127.0.0.1:8765](http://127.0.0.1:8765/)。Windows 也可以双击 `lab/start.cmd`。按 Ctrl+C 停止。每次演练均从独立的内存数据库开始。[实验细节](lab/README.md)
+第三条命令测量本机 SQLite 与模拟收件箱，运行结束会清理临时数据。第四条命令启动演练服务，默认只监听 [127.0.0.1:8765](http://127.0.0.1:8765/)。Windows 也可以双击 `lab/start.cmd`。工作台位于 [/workbench/](http://127.0.0.1:8765/workbench/)。按 Ctrl+C 停止。每次演练均从独立的内存数据库开始。[实验细节](lab/README.md)
 
 ## 资料导航
 

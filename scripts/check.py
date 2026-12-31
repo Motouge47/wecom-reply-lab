@@ -18,6 +18,7 @@ LAB = ROOT / "lab"
 sys.path.insert(0, str(LAB))
 from cases import CASES, run_case
 from serve import HTTPServer, LabHandler
+from pack_workbench import WORKBENCH, SLOTS, build
 
 
 def require(ok, message):
@@ -164,6 +165,10 @@ def check_links():
 
 def check_demo():
     raw = page(LAB / "index.html")
+    desk = build()
+    require("connect-src 'none'" in desk and desk.count("<script>") == 3 and
+            not re.search(r"<(?:link|script|img|iframe)\b[^>]*\s(?:src|href)\s*=", desk, re.I),
+            "Standalone workbench must contain its assets and disable remote connections")
     cached = json.loads(raw.split("const snapshots=", 1)[1].split(";\nconst live=", 1)[0])
     live = json.loads(json.dumps([run_case(k) for k in CASES]))
     require(cached == live and all(s["ok"] for s in live), "Stale or incorrect snapshot")
@@ -182,6 +187,14 @@ def check_demo():
                     h.close()
             require(json.loads(fetch("/health"))["wecom_connected"] is False, "Demo must be isolated")
             require(fetch("/").decode("utf-8").replace("\r\n","\n") == raw, "Wrong lab page")
+            require(fetch("/workbench/").decode("utf-8").replace("\r\n", "\n") ==
+                    page(WORKBENCH / "index.html"), "Wrong inbox page")
+            for _, filename, tag in SLOTS:
+                content = page(WORKBENCH / filename)
+                require(fetch("/workbench/" + filename).decode("utf-8").replace("\r\n", "\n") ==
+                        content, "Asset drift: " + filename)
+                require(f"<{tag}>{content}</{tag}>" in desk, "Standalone drift: " + filename)
+            fetch("/workbench/state.test.js", 404)
             fetch("/engine.py", 404)
             fetch("/simulate/not-a-case", 404)
             fetch("/health", 400, "other.invalid")
@@ -190,7 +203,7 @@ def check_demo():
         finally:
             srv.shutdown()
             worker.join(timeout=3)
-    print("Replay and loopback service OK:", len(live), "scenarios")
+    print("Replay, loopback service and standalone workbench OK:", len(live), "scenarios")
 
 
 if __name__ == "__main__":

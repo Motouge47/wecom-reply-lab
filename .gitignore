@@ -21,6 +21,13 @@
 !/lab/README.md
 !/scripts/
 !/scripts/*.py
+!/workbench/
+!/workbench/index.html
+!/workbench/style.css
+!/workbench/app.js
+!/workbench/data.js
+!/workbench/state.js
+!/workbench/state.test.js
 
 # Keep private records and local configuration out, including in allowed folders.
 **/private/
